@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opening Trainer: Caro-Kann</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#000;--pink:#f9cbdc;--green:#c8ecd2}
+*{box-sizing:border-box}
+html{scrollbar-gutter:stable}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Avenir Next",Avenir,"Segoe UI",sans-serif}
+header{padding:14px 20px;border-bottom:2px solid var(--ink)}
+h1{margin:0;font:700 26px Georgia,serif}
+h2{font:700 18px Georgia,serif;margin:0 0 8px}
+main{display:grid;grid-template-columns:minmax(0,560px) minmax(0,420px);gap:24px;padding:20px;justify-content:center}
+@media(max-width:800px){main{grid-template-columns:1fr;padding:12px}}
+#board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));width:100%;aspect-ratio:1;border:2px solid #000;align-self:start}
+.sq{position:relative;border:0;border-radius:0;padding:0;min-width:0;min-height:0;overflow:hidden;background:#fff;color:#000;cursor:pointer}
+.sq svg{position:absolute;inset:6%;width:88%;height:88%;pointer-events:none;stroke:#000;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+.sq svg.w{fill:#fff;--detail:#000}.sq svg.b{fill:#000;--detail:#fff}
+.sq:focus-visible{outline-offset:-3px}
+.sq.d{background:#c8ecd2}.sq.last{background:#fbe3ec}.sq.sel,.sq.hint{background:#f4a9c4}
+.sq.to::after{content:"";position:absolute;inset:38%;border-radius:50%;background:#000a}
+.sq small.rank{left:2px;right:auto;top:2px;bottom:auto}
+.sq small{position:absolute;right:2px;bottom:1px;font:10px/1 sans-serif}
+button,select,input,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button:hover,.on{background:var(--pink)}
+.go{background:var(--green)}
+:focus-visible{outline:3px solid #e8729d;outline-offset:1px}
+input,select,textarea{width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+#status{padding:10px 12px;border:1.5px solid var(--ink);border-radius:6px;background:var(--green);margin:10px 0;min-height:96px;white-space:pre-line}
+#status.bad{background:var(--pink)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}nav button{flex:1}
+#lines{max-height:300px;overflow:auto;display:grid;gap:6px}#lines button{text-align:left}
+#moves{min-height:24px;overflow-wrap:anywhere}
+label{display:block;margin:8px 0 3px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>Opening Trainer</h1></header>
+<main>
+<section>
+  <div id="board"></div>
+  <div id="promo" class="row" hidden></div>
+  <div class="row" id="trainBtns">
+    <button id="restart">Restart line</button><button id="hint">Hint</button><button id="show">Play it for me</button><button id="next" class="go">Next line</button>
+  </div>
+  <div class="row" id="learnBtns"><button id="back">Back</button><button id="fwd" class="go">Next move</button><button id="try">Practise this line</button></div>
+  <div id="status" role="status"></div>
+  <div id="moves"></div>
+</section>
+<section>
+  <nav><button data-t="learn">Learn</button><button data-t="train">Practise</button><button data-t="build">Create</button><button data-t="import">Import</button><button data-t="public">Public</button><button data-t="account">Account</button></nav>
+  <div id="public" hidden><h2>Public openings</h2><p>Shared by other players. Add one to practise it.</p><div id="publicList" class="row"></div></div>
+  <div id="account" hidden><h2>Account</h2>
+    <div id="signedOut"><label for="email">Email</label><input id="email" type="email" autocomplete="email"><label for="pass">Password (8 or more characters)</label><input id="pass" type="password" autocomplete="current-password"><div class="row"><button id="signIn" class="go">Sign in</button><button id="signUp">Create account</button></div></div>
+    <div id="signedIn" hidden><p id="who"></p><p>Your openings, review mistakes and settings sync to this account.</p><button id="signOut">Sign out</button></div>
+    <p id="sync" role="status"></p>
+  </div>
+  <div id="train">
+    <label for="opening">Opening</label><select id="opening"></select>
+    <div class="row"><button id="swap"></button><button id="pub"></button><button id="del">Delete opening</button></div>
+    <div class="row"><button id="drillBtn">Random-reply drill</button><button id="reviewBtn">Review mistakes</button></div>
+    <h2>Lines</h2><div id="lines"></div>
+  </div>
+  <div id="build" hidden>
+    <h2>Create your own</h2>
+    <p>Play the moves for both sides on the board, then save. Saving again under the same name adds another line.</p>
+    <label for="bName">Opening name</label><input id="bName">
+    <label for="bLine">Line name</label><input id="bLine">
+    <label for="bSide">You play</label><select id="bSide"><option value="">Choose White or Black</option><option value="w">White</option><option value="b">Black</option></select>
+    <label for="note">Why was the last move played? (optional)</label><textarea id="note" rows="3"></textarea>
+    <div class="row"><button id="undo">Undo move</button><button id="clear">Clear board</button><button id="save" class="go">Save line</button></div>
+  </div>
+  <div id="import" hidden>
+    <h2>Import</h2>
+    <label for="url">Lichess study, chapter or game link, or Chess.com game link</label><input id="url" placeholder="https://lichess.org/study/…">
+    <label for="user">Chess.com only: username of either player</label><input id="user">
+    <label for="pgn">Or paste PGN from any site</label><textarea id="pgn" rows="5"></textarea>
+    <label for="iName">Opening name (optional)</label><input id="iName">
+    <label for="iSide">You play</label><select id="iSide"><option value="">Detect automatically</option><option value="w">White</option><option value="b">Black</option></select>
+    <label for="depth">Keep the first how many moves?</label><input id="depth" type="number" min="1" max="200" value="15">
+    <div class="row"><button id="doImport" class="go">Import opening</button></div>
+  </div>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+//DATA
+const CARO=[
+["Classical","e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7 Bd3 Bxd3 Qxd3 e6 Bf4 Ngf6 O-O-O Be7","Develop the light-squared bishop before e6, trade sensibly, then hit back with c5.",
+"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|Defends e4 with a knight.|Trade the pawn to free your game and get a target.|The knight recaptures in the centre.|Bishop out before e6, attacking the knight.|The knight steps back and hits your bishop.|Stay on the long diagonal towards b1.|Threatens h5 to trap your bishop.|Makes a retreat square on h7.|Develops and eyes e5.|Covers e5 and prepares the other knight.|Gains space and drives the bishop back.|The retreat you prepared.|Offers to trade your active bishop.|Accept. Trading eases your game.|The queen recaptures and clears the way to castle long.|Supports d5 and opens your f8 bishop.|Develops and controls e5.|Develops. If it is traded, your d7 knight can recapture.|King goes queenside and a rook comes to d1.|Get ready to castle. Look for the c5 break."],
+["Advance: Short System","e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 cxd4 Nxd4 Ne7 O-O Nbc6","White has space. Attack the base of the pawn chain at d4 with c5.",
+"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|White gains space and takes f6 from your knight.|Bishop out before e6 closes the door.|Calm development.|A solid chain that opens the f8 bishop.|Prepares to castle.|Attack d4, the base of White’s chain.|Reinforces d4.|Trade to open the c-file and free c5 and c6 for pieces.|Recaptures and attacks your f5 bishop.|Defends the bishop and heads for c6 or g6.|White’s king gets safe.|Develop with pressure on d4."],
+["Advance: 4.h4","e4 c6 d4 d5 e5 Bf5 h4 h5 Bd3 Bxd3 Qxd3 e6 Bg5 Qb6","Stop the kingside pawn storm first, then use your solid light squares.",
+"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|White gains space in the centre.|Bishop out before e6.|Threatens g4 to hunt the bishop.|Stops g4.|Offers a bishop trade.|Trade off the target.|The queen recaptures.|Build your chain now the bishop is gone.|Develops and attacks your queen.|Step out of the attack and hit b2."],
+["Exchange","e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3 Qd7 Nd2 e6 Ngf3 Bxf3 Nxf3 Bd6","A balanced structure: develop actively and use the half-open c-file.",
+"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|White trades pawns to open the position.|Recapture, keeping a pawn in the centre.|Takes the diagonal and stops Bf5.|Develop and pressure d4.|Supports d4.|Develop and watch e4.|The bishop gets out before e3 is played.|Your bishop gets outside the chain too.|Attacks b7 and d5.|Guards both b7 and d5.|Develops and prepares the other knight.|Secures d5 and opens your f8 bishop.|Develops and supports e5 and d4.|Remove the knight that controls e5.|The other knight recaptures.|Offer to trade White’s active bishop, then castle."],
+["Panov Attack","e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Nf3 Be7 cxd5 Nxd5 Bd3 Nc6 O-O O-O Re1 Bf6","Aim to blockade, then pressure, White’s isolated d-pawn.",
+"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|White trades to open lines.|Recapture in the centre.|Hits d5 to open the game further.|Adds a defender to d5.|More pressure on d5.|Holds d5 solidly.|Develops.|Prepare to castle.|White accepts an isolated d4 pawn after your recapture.|The knight blocks the isolated pawn.|Aims at your kingside.|Develop and attack d4.|White castles.|King safety first.|Puts a rook on the open e-file.|Point the bishop at d4."],
+["Fantasy","e4 c6 d4 d5 f3 e6 Nc3 Bb4 Bf4 Ne7","Stay solid, pin, and later challenge a centre that leaves White’s king airy.",
+"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|Props up e4 to keep a big centre.|Solid. f3 has weakened White’s kingside dark squares.|Defends e4 again.|Pin the knight that guards e4.|Develops and watches c7.|Develop without blocking your f-pawn, then castle."],
+["Two Knights","e4 c6 Nc3 d5 Nf3 Bg4 h3 Bxf3 Qxf3 e6 d4 Nf6 Bd3 dxe4 Nxe4 Nxe4 Qxe4 Nd7","Trade your bishop for a knight and keep a sturdy, easy position.",
+"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|Develops and holds back the d-pawn.|Challenge e4 at once.|A second knight comes out.|Pin the knight before it can use e5.|Asks the bishop to decide.|Give up the bishop and keep a solid structure.|The queen recaptures.|Support d5 and open the f8 bishop.|White now claims the centre.|Develop and pressure e4.|Defends e4.|Release the tension in the centre.|The knight recaptures.|Trade to reduce White’s attacking pieces.|The queen recaptures in the centre.|Develop. Nf6 can follow and chase the queen."],
+["King's Indian Attack","e4 c6 d3 d5 Nd2 e5 Ngf3 Bd6 g3 Nf6 Bg2 O-O O-O Re8","White plays quietly, so take the big centre and keep it supported.",
+"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|A quiet setup that guards e4.|Claim the centre.|Supports e4.|Take more space while White waits.|Develops and attacks e5.|Defend e5 with development.|Prepares to fianchetto the bishop.|Develop and pressure e4.|The bishop supports e4 from g2.|Castle to safety.|White castles.|Back up e5 and line up on the e-file."]];
+//PARSER
+function parsePGN(text){
+  const re=/\{[^}]*\}|;[^\n]*|\[\s*(\w+)\s+"((?:\\.|[^"\\])*)"\s*\]|[()]|1-0|0-1|1\/2-1\/2|\*|\$\d+|\d+\.+|[^\s(){};\[\]]+/g;
+  const out=[];let said={},fresh1=false,h={},game,cur=[],stack=[],found=[],m;
+  const start=()=>{ if(h.Variant&&!/^(standard|from position)$/i.test(h.Variant))throw Error("Only standard chess is supported, not "+h.Variant+".");
+    game=h.FEN?new Chess(h.FEN):new Chess(); };
+  const flush=()=>{
+    if(stack.length)throw Error("The PGN has an unclosed variation.");
+    if(cur.length)found.push(cur);
+    const name=(h.Event&&h.Event!=="?"?h.Event:"")||h.ChapterName||h.Opening||"Imported line";
+    found.forEach((mv,i)=>out.push({name:found.length>1?name+" #"+(i+1):name,fen:h.FEN||null,moves:mv,hdr:{o:h.Orientation,w:h.White,b:h.Black,op:h.Opening},notes:mv.map((_,k)=>said[mv.slice(0,k+1).join(" ")]||"")}));said={};fresh1=false;
+    h={};cur=[];found=[];game=null;
+  };
+  while((m=re.exec(text))){
+    let t=m[0];
+    if(m[1]){ if(game)flush(); h[m[1]]=m[2].replace(/\\(.)/g,"$1"); continue; }
+    if(t[0]==="{"){const c=t.slice(1,-1).replace(/\[%[^\]]*\]/g,"").replace(/\s+/g," ").trim();if(c&&fresh1){const k=cur.join(" ");said[k]=((said[k]?said[k]+" ":"")+c).slice(0,600)}continue}
+    if(/^[;$]/.test(t)||/^(\d+)?\.+$/.test(t)||/^[!?]+$/.test(t)||t==="e.p.")continue;
+    if(/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t)){ if(!stack.length){if(game)flush();else h={};} continue; }
+    if(!game)start();
+    if(t==="("||t===")")fresh1=false;
+    if(t==="("){ if(!cur.length)throw Error("A variation appears before any move."); stack.push(cur);cur=cur.slice(0,-1);game.undo(); continue; }
+    if(t===")"){
+      if(!stack.length)throw Error("The PGN has an extra closing bracket.");
+      found.push(cur);
+      const parent=stack.pop();
+      // rewind to the shared position, then replay the parent line
+      let keep=0;while(keep<cur.length&&cur[keep]===parent[keep])keep++;
+      for(let i=cur.length;i>keep;i--)game.undo();
+      parent.slice(keep).forEach(s=>game.move(s));
+      cur=parent;continue;
+    }
+    t=t.replace(/[!?]+$/,"").replace(/^0-0-0/,"O-O-O").replace(/^0-0/,"O-O");
+    const r=game.move(t,{sloppy:true});
+    if(!r)throw Error('Could not read the move "'+m[0]+'" in this PGN.');
+    cur.push(r.san);fresh1=true;
+  }
+  if(game)flush();
+  return out;
+}
+//CLOUD
+const sb=window.supabase?window.supabase.createClient("https://bwzfblfenkyetqscwaqj.supabase.co","sb_publishable_bSwxI4jKCCiE5P8mlIt6ZQ_x0wua3rB"):null;
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let user=null,ready=false,pushT=0,chain=Promise.resolve(true),synced=new Map(),published=new Set(),settings=LS.get("settings",{});
+const key=(n,s)=>JSON.stringify([n,s]);
+const sync=t=>$("sync").textContent=t;
+function clean(lines){
+  return (Array.isArray(lines)?lines:[]).filter(l=>{
+    if(!l||typeof l.name!=="string"||!Array.isArray(l.moves)||!l.moves.length)return false;
+    const g=fresh(l.fen);return l.moves.every(m=>typeof m==="string"&&g.move(m));
+  });
+}
+function queue(){LS.set("dirty",true);clearTimeout(pushT);if(ready)pushT=setTimeout(push,800)}
+function push(){return chain=chain.then(doPush)}
+async function doPush(){
+  if(!user||!ready)return false;
+  const ok=r=>{if(r.error)throw r.error};
+  try{
+    LS.set("dirty",false);
+    for(const k of LS.get("gone",[])){
+      const [name,side]=JSON.parse(k);
+      ok(await sb.from("openings").delete().match({owner:user.id,name,side}));
+      synced.delete(k);published.delete(k);LS.set("gone",LS.get("gone",[]).filter(x=>x!==k));
+    }
+    for(const o of custom){
+      const k=key(o.name,o.side),v=JSON.stringify(o.lines);
+      if(synced.get(k)===v)continue;
+      ok(await sb.from("openings").upsert({owner:user.id,name:o.name,side:o.side,lines:o.lines},{onConflict:"owner,name,side"}));
+      synced.set(k,v);
+    }
+    ok(await sb.from("user_data").upsert({user_id:user.id,settings,cards}));
+    sync("Synced.");return true;
+  }catch(e){LS.set("dirty",true);sync("Not synced: "+e.message);return false}
+}
+async function pull(){
+  ready=false;sync("Syncing…");
+  const [a,b]=await Promise.all([sb.from("openings").select("*").eq("owner",user.id),sb.from("user_data").select("*").maybeSingle()]);
+  if(a.error||b.error){sync("Couldn’t load your account. Reload to try again.");return}
+  const local=LS.get("owner",null),merge=!local||(local===user.id&&LS.get("dirty",false)),gone=local===user.id?LS.get("gone",[]):[];
+  if(local!==user.id)LS.set("gone",[]);
+  const mine=merge?custom:[];
+  synced=new Map();published=new Set();custom=[];
+  a.data.forEach(r=>{
+    const k=key(r.name,r.side);
+    if(r.is_public)published.add(k);
+    synced.set(k,JSON.stringify(r.lines));
+    if(!gone.includes(k))custom.push({name:r.name,side:r.side,lines:clean(r.lines)});
+  });
+  const remoteCards=b.data?.cards||{};
+  cards=merge?{...remoteCards,...cards}:remoteCards;
+  settings=merge?{...settings,...b.data?.settings}:b.data?.settings||{};
+  mine.forEach(o=>addLines(o.name,o.side,o.lines));
+  LS.set("owner",user.id);LS.set("openings",custom);LS.set("misses",cards);LS.set("settings",settings);
+  ready=true;applySettings();show(tab);await push();
+}
+function applySettings(){
+  $("depth").value=settings.depth||15;$("user").value=settings.chessUser||"";
+  const i=all().findIndex(o=>key(o.name,o.side)===settings.last);op=i<0?0:i;li=0;
+}
+function setting(k,v){settings[k]=v;LS.set("settings",settings);queue()}
+function account(){
+  $("signedOut").hidden=!!user;$("signedIn").hidden=!user;
+  $("who").textContent=user?"Signed in as "+user.email:"";
+}
+async function auth(create){
+  if(!sb)return sync("The account service didn’t load. Check your connection and reload.");
+  const email=$("email").value.trim(),password=$("pass").value;
+  if(!email||password.length<8)return sync("Enter your email and a password of at least 8 characters.");
+  sync("Working…");
+  try{
+    const {data,error}=create?await sb.auth.signUp({email,password,options:location.protocol.startsWith("http")?{emailRedirectTo:location.href.split("#")[0]}:{}}):await sb.auth.signInWithPassword({email,password});
+    $("pass").value="";
+    sync(error?error.message:data.session?"Signed in.":"Check your email to confirm your account, then sign in.");
+  }catch(e){sync(e.message)}
+}
+async function signOut(){
+  clearTimeout(pushT);
+  if(!await push())return sync("Couldn’t save your latest changes, so you’re still signed in. Try again when online.");
+  ready=false;await sb.auth.signOut({scope:"local"});
+  custom=[];cards={};settings={};
+  ["openings","misses","settings","owner","dirty","gone"].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});
+  applySettings();show("account");sync("Signed out. Your data is safe in your account.");
+}
+async function browse(){
+  const box=$("publicList");box.textContent="Loading…";
+  if(!sb){box.textContent="The account service didn’t load. Reload to try again.";return}
+  const {data,error}=await sb.from("openings").select("name,side,lines").eq("is_public",true).order("created_at",{ascending:false}).limit(50);
+  if(error){box.textContent="Couldn’t load public openings: "+error.message;return}
+  box.textContent=data.length?"":"No public openings yet. Publish one of yours from Practise.";
+  data.forEach(r=>{
+    const lines=clean(r.lines);if(!lines.length)return;
+    const b=document.createElement("button");
+    b.textContent="Add “"+r.name+"” ("+(r.side==="w"?"White":"Black")+", "+lines.length+" lines)";
+    b.onclick=()=>{addLines(r.name,r.side,lines);show("learn");say("Added to your openings.")};
+    box.append(b);
+  });
+}
+async function publish(){
+  if(!user){show("account");return sync("Sign in to publish an opening.")}
+  const o=all()[op],k=key(o.name,o.side),to=!published.has(k),btn=$("pub");btn.disabled=true;
+  if(await push()){
+    const {error}=await sb.from("openings").update({is_public:to}).match({owner:user.id,name:o.name,side:o.side});
+    if(error)say(error.message,true);
+    else{to?published.add(k):published.delete(k);menu();say(to?"Published. Anyone can now view and copy “"+o.name+"”, including its notes.":"Unpublished. Copies others already made stay with them.")}
+  }else say("Couldn’t sync, so nothing changed. Try again.",true);
+  btn.disabled=false;
+}
+function startCloud(){
+  $("signIn").onclick=()=>auth(false);$("signUp").onclick=()=>auth(true);$("signOut").onclick=signOut;$("pub").onclick=publish;
+  $("depth").onchange=e=>setting("depth",+e.target.value);$("user").onchange=e=>setting("chessUser",e.target.value.trim());
+  applySettings();show("learn");account();
+  if(!sb)return;
+  sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>{
+    const next=session?.user||null,changed=next?.id!==user?.id;
+    user=next;if(!user)ready=false;account();
+    if(user&&changed)pull();
+  },0));
+  addEventListener("online",push);
+}
+//APP
+const BASE='<rect x="23" y="78" width="54" height="11" rx="4"/>';
+const PIECES={
+p:'<path d="M41 48H59L67 78H33Z"/><circle cx="50" cy="37" r="14"/>',
+r:'<path d="M28 20H39V29H45V20H55V29H61V20H72V41L63 48L68 78H32L37 48L28 41Z"/>',
+n:'<path d="M33 78C33 62 49 58 49 47L34 54L25 44L43 25L45 11L57 22C74 29 76 50 70 78Z"/><circle cx="47" cy="33" r="3" style="fill:var(--detail);stroke:none"/>',
+b:'<path d="M50 24C70 38 69 54 59 62L67 78H33L41 62C31 54 30 38 50 24Z"/><circle cx="50" cy="17" r="6"/><path d="M56 38L45 52" style="fill:none;stroke:var(--detail)"/>',
+q:'<path d="M31 78L22 32L38 50L50 21L62 50L78 32L69 78Z"/><circle cx="22" cy="28" r="6"/><circle cx="50" cy="17" r="6"/><circle cx="78" cy="28" r="6"/>',
+k:'<path d="M46 9H54V17H62V25H54V41H46V25H38V17H46Z"/><path d="M33 78L24 47Q35 31 50 44Q65 31 76 47L67 78Z"/>'};
+const $=id=>document.getElementById(id);
+const builtin={name:"Caro-Kann Defence",side:"b",lines:CARO.map(([name,s,plan,n])=>({name,moves:s.split(" "),plan,notes:n.split("|")}))};
+let custom=[];
+try{const s=JSON.parse(localStorage.getItem("openings")||"[]");if(Array.isArray(s))custom=s}catch(e){}
+const all=()=>[builtin,...custom];
+let op=0,li=0,game=new Chess(),tab="train",sel=null,hint=null,timer=0,told="",hinted=-1,myNotes=[];
+
+let mode="line",cards={},cardKey=null;
+try{cards=JSON.parse(localStorage.getItem("misses")||"{}")||{}}catch(e){}
+const DAYS=[0,1,3,7,16];
+function keep(){try{localStorage.setItem("misses",JSON.stringify(cards))}catch(e){}queue();count()}
+function locate(c){
+  const o=all().findIndex(x=>x.name===c.o&&x.side===c.s);
+  if(o<0)return null;
+  const l=all()[o].lines.findIndex(x=>(x.fen||null)===c.f&&c.m.every((m,i)=>x.moves[i]===m)&&x.moves[c.m.length]===c.a);
+  return l<0?null:[o,l];
+}
+const due=()=>Object.keys(cards).filter(k=>locate(cards[k])&&cards[k].due<=Date.now()).sort((a,b)=>cards[a].due-cards[b].due);
+function count(){$("reviewBtn").textContent="Review mistakes ("+due().length+")"}
+function miss(){
+  const l=line(),m=game.history(),o=all()[op],c={o:o.name,s:o.side,f:l.fen||null,m,a:l.moves[m.length],box:0,due:Date.now(),failed:true};
+  cards[JSON.stringify([c.o,c.s,c.f,m,c.a])]=c;keep();
+}
+function review(){
+  mode="review";cardKey=due()[0]||null;
+  if(cardKey){reset();return}
+  mode="line";reset();
+  const next=Object.values(cards).filter(locate).map(c=>c.due).sort((a,b)=>a-b)[0];
+  say(next?"Nothing to review yet. Next one is due "+new Date(next).toLocaleDateString()+".":"No mistakes saved. Misses and hints during practice will appear here.");
+}
+function loadCard(){
+  const c=cards[cardKey],at=c&&locate(c);
+  if(!at){mode="line";reset();return}
+  [op,li]=at;menu();game=fresh(c.f);c.m.forEach(m=>game.move(m));draw();
+  say("Review: "+c.o+". Find your move.");
+}
+function drill(){
+  mode="drill";const n=all()[op].lines.length;
+  if(n>1)li=(li+1+Math.floor(Math.random()*(n-1)))%n;
+  list();reset();
+}
+function store(){queue();try{localStorage.setItem("openings",JSON.stringify(custom));return true}catch(e){return false}}
+function say(t,bad){$("status").textContent=t;$("status").className=bad?"bad":""}
+const line=()=>all()[op].lines[li];
+const side=()=>tab==="build"?$("bSide").value||"w":all()[op].side;
+const note=k=>(line().notes||[])[k]||"";
+function tell(k){
+  const q=game.fen().split(" "),w=q[1]==="b";
+  return (game.turn()===side()?"Opponent ":"You ")+(w?q[5]+". ":q[5]-1+"… ")+game.history()[k]+(note(k)?": "+note(k):"");
+}
+function lesson(){
+  draw();const l=line(),k=game.history().length;
+  if(!l)return say("This opening has no lines yet.");
+  const plan=l.plan?"\nPlan: "+l.plan:"";
+  say(k?tell(k-1)+(k===l.moves.length?"\nEnd of line."+plan:""):l.name+plan+"\nChoose Next move to see each idea.");
+}
+const fresh=fen=>fen?new Chess(fen):new Chess();
+
+function draw(){
+  const flip=side()==="b",last=game.history({verbose:true}).pop();
+  const targets=sel?game.moves({square:sel,verbose:true}).map(m=>m.to):[];
+  $("board").textContent="";
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const f=flip?7-x:x,r=flip?y+1:8-y,s="abcdefgh"[f]+r,p=game.get(s),b=document.createElement("button");
+    b.className="sq"+((f+r)%2?" d":"")+(last&&(last.from===s||last.to===s)?" last":"")+(sel===s?" sel":"")+(hint===s?" hint":"")+(targets.includes(s)?" to":"");
+    b.setAttribute("aria-label",s+(p?" "+(p.color==="w"?"white ":"black ")+p.type:""));
+    if(p)b.innerHTML='<svg class="'+p.color+'" viewBox="0 0 100 100" aria-hidden="true">'+PIECES[p.type]+BASE+'</svg>';
+    if(x===0)b.insertAdjacentHTML("beforeend","<small class=rank>"+r+"</small>");
+    if(y===7)b.insertAdjacentHTML("beforeend","<small>"+"abcdefgh"[f]+"</small>");
+    b.onclick=()=>tap(s);
+    $("board").append(b);
+  }
+  const start=(tab!=="build"&&tab!=="import"&&line()&&line().fen)||null,parts=(start||new Chess().fen()).split(" ");
+  let n=+parts[5],w=parts[1]==="w";
+  $("moves").textContent=game.history().map((m,i)=>{const t=(w?n+". ":i?"":n+"… ")+m;if(!w)n++;w=!w;return t}).join(" ");
+}
+
+function tap(s){
+  if(tab!=="train"&&tab!=="build"||!$("promo").hidden)return;
+  if(tab==="train"&&(!line()||game.turn()!==side()||game.history().length>=line().moves.length))return;
+  const p=game.get(s);
+  if(sel){
+    const c=game.moves({square:sel,verbose:true}).filter(m=>m.to===s);
+    if(c.length>1){
+      $("promo").textContent="Promote to: ";$("promo").hidden=false;
+      c.forEach(m=>{const b=document.createElement("button");b.textContent={q:"Queen",r:"Rook",b:"Bishop",n:"Knight"}[m.promotion];b.onclick=()=>{$("promo").hidden=true;attempt(m.san)};$("promo").append(b)});
+      return;
+    }
+    if(c.length)return attempt(c[0].san);
+  }
+  sel=p&&p.color===game.turn()?s:null;draw();
+}
+
+function attempt(san){
+  sel=hint=null;
+  if(tab==="build"){myNotes.length=game.history().length;game.move(san);$("note").value="";draw();return}
+  const lines=all()[op].lines,h=game.history();
+  if(mode==="review"){
+    const c=cards[cardKey];
+    if(san!==c.a){
+      if(lines.some(l=>h.every((m,i)=>l.moves[i]===m)&&l.moves[h.length]===san)){say(san+" is also in your repertoire, but this card wants the other move.");draw();return}
+      miss();say(san+" isn’t it. Try again."+(note(h.length)?"\nIdea: "+note(h.length):""),true);draw();return;
+    }
+    game.move(san);
+    if(c.failed){c.failed=false;c.due=Date.now()}
+    else if(++c.box>=DAYS.length)delete cards[cardKey];
+    else c.due=Date.now()+DAYS[c.box]*864e5;
+    keep();draw();say("Correct. "+tell(h.length)+"\nChoose Next card.");return;
+  }
+  const fits=l=>(l.fen||null)===(line().fen||null)&&h.every((m,i)=>l.moves[i]===m)&&l.moves[h.length]===san;
+  if(!fits(line())){
+    const found=lines.map((l,i)=>fits(l)?i:-1).filter(i=>i>=0);
+    const i=found.length?found[mode==="drill"?Math.floor(Math.random()*found.length):0]:-1;
+    if(i<0){miss();say(san+" isn’t the repertoire move here. Try again."+(note(h.length)?"\nIdea to look for: "+note(h.length):""),true);draw();return}
+    li=i;list();
+  }
+  game.move(san);told="Correct. "+tell(h.length)+"\n";say(told);advance();
+}
+
+function advance(){
+  draw();clearTimeout(timer);
+  const l=line();
+  if(game.history().length>=l.moves.length){say(told+(mode==="drill"?"That was: ":"Line complete: ")+l.name+"."+(l.plan?"\nRemember: "+l.plan:""));return}
+  if(game.turn()!==side())timer=setTimeout(()=>{game.move(l.moves[game.history().length]);say(told+tell(game.history().length-1));told="";advance()},500);
+  else if(!game.history().length)say("Your move."+(l.plan&&mode!=="drill"?"\nPlan: "+l.plan:""));
+}
+
+function reset(){
+  clearTimeout(timer);sel=hint=null;told="";hinted=-1;myNotes=[];$("note").value="";$("promo").hidden=true;
+  if(tab==="train"&&mode==="review")loadCard();
+  else if(tab==="train"&&line()){game=fresh(line().fen);say((mode==="drill"?"Random drill":line().name)+". You play "+(side()==="b"?"Black":"White")+".");advance()}
+  else if(tab==="learn"){game=fresh(line()&&line().fen);lesson()}
+  else{game=new Chess();draw();say({build:"Play the first move on the board.",import:"Paste a link or PGN, then choose Import opening.",public:"Browse openings shared by other players.",account:"Sign in to keep your progress on any device."}[tab])}
+}
+
+function list(){
+  $("lines").textContent="";
+  all()[op].lines.forEach((l,i)=>{const b=document.createElement("button");b.textContent=l.name;if(i===li&&mode!=="drill")b.className="on";b.onclick=()=>{mode="line";li=i;list();reset()};$("lines").append(b)});
+  $("next").textContent={line:"Next line",drill:"New game",review:"Next card"}[mode];count();
+}
+function menu(){
+  $("opening").textContent="";
+  all().forEach((o,i)=>$("opening").add(new Option(o.name+" ("+(o.side==="b"?"Black":"White")+")",i)));
+  $("opening").value=op;$("del").hidden=$("swap").hidden=$("pub").hidden=op===0;$("pub").textContent=published.has(key(all()[op].name,all()[op].side))?"Unpublish":"Publish";$("swap").textContent="Switch to playing "+(all()[op].side==="b"?"White":"Black");$("del").textContent="Delete opening";list();
+}
+function show(t){
+  tab=t;mode="line";["build","import","public","account"].forEach(x=>$(x).hidden=x!==t);$("train").hidden=t!=="train"&&t!=="learn";
+  $("learnBtns").hidden=t!=="learn";
+  document.querySelectorAll("nav button").forEach(b=>b.className=b.dataset.t===t?"on":"");
+  $("trainBtns").hidden=t!=="train";menu();reset();
+}
+
+function addLines(name,sd,lines){
+  let i=custom.findIndex(o=>o.name===name&&o.side===sd);
+  if(i<0)i=custom.push({name,side:sd,lines:[]})-1;
+  LS.set("gone",LS.get("gone",[]).filter(k=>k!==key(name,sd)));
+  const have=new Set(custom[i].lines.map(l=>(l.fen||"")+l.moves.join()));
+  let n=0;
+  lines.forEach(l=>{const k=(l.fen||"")+l.moves.join();if(have.has(k)){const old=custom[i].lines.find(x=>(x.fen||"")+x.moves.join()===k);if((l.notes||[]).some(Boolean)){old.notes=l.notes;n++}}else{have.add(k);custom[i].lines.push(l);n++}});
+  op=i+1;li=0;
+  return {n,saved:store()};
+}
+
+function detect(lines,url,name){
+  const link=url.match(/lichess\.org\/\w+\/(white|black)/);
+  if(link)return link[1][0];
+  const user=$("user").value.trim().toLowerCase(),d=lines[0].hdr;
+  if(url.includes("chess.com")&&user){
+    if((d.w||"").toLowerCase()===user)return "w";
+    if((d.b||"").toLowerCase()===user)return "b";
+  }
+  if(lines.some(l=>l.hdr.o==="black"))return "b";
+  // a repertoire usually branches on the opponent's moves, not your own
+  const seen={},branch={w:new Set(),b:new Set()};
+  lines.forEach(l=>{const g=fresh(l.fen);let k=l.fen||"";l.moves.forEach(m=>{const c=g.turn();if(seen[k]&&seen[k]!==m)branch[c].add(k);seen[k]=m;k+=" "+m;g.move(m)})});
+  if(branch.w.size&&!branch.b.size)return "b";
+  if(branch.b.size&&!branch.w.size)return "w";
+  const t=[name,...lines.map(l=>l.name+" "+(l.hdr.op||""))].join(" ").toLowerCase();
+  if(/for white/.test(t))return "w";
+  if(/for black/.test(t))return "b";
+  if(/london|italian|ruy|spanish|scotch|vienna|catalan|english opening|king.?s gambit|king.?s indian attack|queen.?s gambit(?!.{0,3}(declined|accepted))/.test(t))return "w";
+  if(/defen[cs]e|sicilian|caro|french|pirc|scandinavian|dutch|benoni|benko|declined|accepted/.test(t))return "b";
+  if(lines.some(l=>l.hdr.o==="white"))return "w";
+  return "";
+}
+async function get(url){
+  let r;
+  try{r=await fetch(url)}catch(e){throw Error("Couldn’t reach the site. Open this file directly in your browser and check your connection, or paste the PGN instead.")}
+  if(!r.ok)throw Error(r.status===429?"The site is rate limiting. Wait a minute and try again.":"The site returned error "+r.status+". Check the link is public, or paste the PGN instead.");
+  return r;
+}
+async function fromURL(raw){
+  let u;
+  try{u=new URL(/^https?:/i.test(raw)?raw:"https://"+raw)}catch(e){throw Error("That isn’t a valid link.")}
+  const host=u.hostname.replace(/^www\./,""),path=u.pathname;let m;
+  if(host==="lichess.org"){
+    if((m=path.match(/^\/study\/(\w{8})(?:\/(\w{8}))?\/?$/)))return (await get("https://lichess.org/api/study/"+m[1]+(m[2]?"/"+m[2]:"")+".pgn?orientation=true")).text();
+    if((m=path.match(/^\/(\w{8})(?:\w{4})?(?:\/(?:white|black))?\/?$/)))return (await get("https://lichess.org/game/export/"+m[1]+"?evals=false&clocks=false")).text();
+  }
+  if(host==="chess.com"&&(m=path.match(/\/game\/(?:(live|daily)\/)?(\d+)/))){
+    const user=$("user").value.trim().toLowerCase();
+    if(!user)throw Error("Enter the username of one of the players in that Chess.com game.");
+    const {archives}=await (await get("https://api.chess.com/pub/player/"+encodeURIComponent(user)+"/games/archives")).json();
+    for(const a of archives.reverse()){
+      say("Searching Chess.com games: "+a.slice(-7));
+      const {games}=await (await get(a)).json();
+      const g=games.find(g=>g.url.endsWith("/"+m[2])&&(!m[1]||g.url.includes("/"+m[1]+"/")));
+      if(g){if(g.rules!=="chess")throw Error("Only standard chess is supported.");return g.pgn}
+    }
+    throw Error("That game wasn’t found for "+user+". Check the username, or paste the PGN.");
+  }
+  throw Error("Supported links: Lichess studies and games, and Chess.com games. For other sites, paste the PGN.");
+}
+
+$("doImport").onclick=async()=>{
+  const btn=$("doImport");btn.disabled=true;
+  try{
+    const url=$("url").value.trim(),max=2*Math.max(1,Math.floor(+$("depth").value)||15);
+    const text=url?(say("Fetching…"),await fromURL(url)):$("pgn").value;
+    const parsed=parsePGN(text);
+    if(!parsed.length)throw Error("No moves to practise were found.");
+    const sd=$("iSide").value||detect(parsed,url,$("iName").value);
+    if(!sd)throw Error("I can’t tell which side this is for. Choose White or Black under “You play”, then import again.");
+    const lines=parsed.map(l=>({...l,moves:l.moves.slice(0,max),notes:l.notes.slice(0,max)}))
+      .map(({hdr,...l})=>l).filter(l=>{const g=fresh(l.fen);return l.moves.some(m=>{const mine=g.turn()===sd;g.move(m);return mine})});
+    if(!lines.length)throw Error("No moves to practise were found.");
+    const name=$("iName").value.trim()||lines[0].name.replace(/ #\d+$/,"").split(":")[0];
+    const res=addLines(name,sd,lines);
+    $("url").value=$("pgn").value="";show("learn");
+    say("Imported "+res.n+" new line(s) into “"+name+"”, playing "+(sd==="w"?"White":"Black")+". Wrong side? Use the Switch button."+(res.saved?"":" This browser won’t keep them after you close the page."),!res.saved);
+  }catch(e){say(e.message,true)}
+  btn.disabled=false;
+};
+
+$("save").onclick=()=>{
+  const name=$("bName").value.trim(),sd=$("bSide").value,moves=game.history();
+  if(!name)return say("Give the opening a name first.",true);
+  if(!sd)return say("Choose whether you play White or Black.",true);
+  if(moves.length<(sd==="b"?2:1))return say("Play at least one of your own moves before saving.",true);
+  const i=custom.findIndex(o=>o.name===name&&o.side===sd),count=i<0?0:custom[i].lines.length;
+  const res=addLines(name,sd,[{name:$("bLine").value.trim()||"Line "+(count+1),moves,notes:moves.map((_,k)=>myNotes[k]||"")}]);
+  $("bLine").value="";menu();
+  say(!res.n?"That line is already saved.":res.saved?"Line saved.":"Line added, but this browser won’t keep it after closing.",!res.n||!res.saved);
+};
+$("note").oninput=e=>{const k=game.history().length;if(k)myNotes[k-1]=e.target.value};
+$("undo").onclick=()=>{game.undo();myNotes.length=game.history().length;$("note").value=myNotes[myNotes.length-1]||"";sel=null;$("promo").hidden=true;draw()};
+$("clear").onclick=reset;
+$("bSide").onchange=()=>draw();
+$("restart").onclick=reset;
+$("fwd").onclick=()=>{const k=game.history().length;if(line()&&k<line().moves.length){game.move(line().moves[k]);lesson()}};
+$("back").onclick=()=>{game.undo();lesson()};
+$("try").onclick=()=>show("train");
+$("drillBtn").onclick=drill;
+$("reviewBtn").onclick=review;
+$("next").onclick=()=>{if(mode==="drill")return drill();if(mode==="review")return review();li=(li+1)%all()[op].lines.length;list();reset()};
+const expected=()=>game.turn()===side()?line().moves[game.history().length]:null;
+$("hint").onclick=()=>{const e=expected();if(!e)return;const k=game.history().length;miss();if(note(k)&&hinted!==k){hinted=k;return say("Idea: "+note(k)+"\nPress Hint again to see the piece.")}const g=new Chess(game.fen());hint=g.move(e).from;sel=null;draw();say("Move the highlighted piece.")};
+$("show").onclick=()=>{const e=expected();if(e){$("promo").hidden=true;miss();attempt(e)}};
+$("opening").onchange=e=>{mode="line";op=+e.target.value;li=0;setting("last",key(all()[op].name,all()[op].side));menu();reset()};
+$("swap").onclick=()=>{const o=custom[op-1],to=o.side==="b"?"w":"b";
+  if(custom.some(x=>x!==o&&x.name===o.name&&x.side===to))return say("You already have this opening for that side.",true);
+  LS.set("gone",[...LS.get("gone",[]),key(o.name,o.side)]);o.side=to;store();mode="line";menu();reset()};
+$("del").onclick=()=>{
+  if($("del").textContent==="Delete opening"){$("del").textContent="Click again to delete";return}
+  const [x]=custom.splice(op-1,1);LS.set("gone",[...LS.get("gone",[]),key(x.name,x.side)]);store();op=li=0;mode="line";menu();reset();
+};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{show(b.dataset.t);if(tab==="public")browse()});
+if(typeof Chess==="function")startCloud();
+else say("The chess library didn’t load. Connect to the internet and reload.",true);
+</script>
+</body>
+</html>
