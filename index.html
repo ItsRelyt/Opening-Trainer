@@ -55,7 +55,7 @@ label{display:block;margin:8px 0 3px}
   <nav><button data-t="learn">Learn</button><button data-t="train">Practise</button><button data-t="build">Create</button><button data-t="import">Import</button><button data-t="public">Public</button><button data-t="account">Account</button></nav>
   <div id="public" hidden><h2>Public openings</h2><p>Shared by other players. Add one to practise it.</p><div id="publicList" class="row"></div></div>
   <div id="account" hidden><h2>Account</h2>
-    <div id="signedOut"><label for="email">Email</label><input id="email" type="email" autocomplete="email"><label for="pass">Password (8 or more characters)</label><input id="pass" type="password" autocomplete="current-password"><div class="row"><button id="signIn" class="go">Sign in</button><button id="signUp">Create account</button></div></div>
+    <div id="signedOut"><label for="uname">Username</label><input id="uname" autocomplete="username" autocapitalize="none" maxlength="20"><label for="pass">Password (8 or more characters)</label><input id="pass" type="password" autocomplete="current-password" maxlength="72"><div class="row"><button id="signIn" class="go">Sign in</button><button id="signUp">Create account</button></div><p>No email needed, so a forgotten password can’t be recovered. Accounts unused for more than 30 days are permanently deleted, including their public openings.</p></div>
     <div id="signedIn" hidden><p id="who"></p><p>Your openings, review mistakes and settings sync to this account.</p><button id="signOut">Sign out</button></div>
     <p id="sync" role="status"></p>
   </div>
@@ -148,7 +148,8 @@ function parsePGN(text){
   return out;
 }
 //CLOUD
-const sb=window.supabase?window.supabase.createClient("https://bwzfblfenkyetqscwaqj.supabase.co","sb_publishable_bSwxI4jKCCiE5P8mlIt6ZQ_x0wua3rB"):null;
+const URL_="https://bwzfblfenkyetqscwaqj.supabase.co",KEY="sb_publishable_bSwxI4jKCCiE5P8mlIt6ZQ_x0wua3rB";
+const sb=window.supabase?window.supabase.createClient(URL_,KEY):null;
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let user=null,ready=false,pushT=0,chain=Promise.resolve(true),synced=new Map(),published=new Set(),settings=LS.get("settings",{});
 const key=(n,s)=>JSON.stringify([n,s]);
@@ -209,18 +210,23 @@ function applySettings(){
 function setting(k,v){settings[k]=v;LS.set("settings",settings);queue()}
 function account(){
   $("signedOut").hidden=!!user;$("signedIn").hidden=!user;
-  $("who").textContent=user?"Signed in as "+user.email:"";
+  $("who").textContent=user?"Signed in as "+(user.user_metadata?.username||"your account"):"";
 }
 async function auth(create){
   if(!sb)return sync("The account service didn’t load. Check your connection and reload.");
-  const email=$("email").value.trim(),password=$("pass").value;
-  if(!email||password.length<8)return sync("Enter your email and a password of at least 8 characters.");
+  const username=$("uname").value.trim().toLowerCase(),password=$("pass").value;
+  if(!/^[a-z0-9_]{3,20}$/.test(username))return sync("Usernames are 3 to 20 letters, numbers or underscores.");
+  if(password.length<8)return sync("Passwords need at least 8 characters.");
   sync("Working…");
   try{
-    const {data,error}=create?await sb.auth.signUp({email,password,options:location.protocol.startsWith("http")?{emailRedirectTo:location.href.split("#")[0]}:{}}):await sb.auth.signInWithPassword({email,password});
-    $("pass").value="";
-    sync(error?error.message:data.session?"Signed in.":"Check your email to confirm your account, then sign in.");
-  }catch(e){sync(e.message)}
+    if(create){
+      const r=await fetch(URL_+"/functions/v1/signup",{method:"POST",headers:{"Content-Type":"application/json",apikey:KEY},body:JSON.stringify({username,password})});
+      if(!r.ok)return sync((await r.json().catch(()=>({}))).error||"Couldn’t create the account. Try again.");
+    }
+    const {error}=await sb.auth.signInWithPassword({email:username+"@users.opening-trainer.invalid",password});
+    if(error)return sync(error.message==="Invalid login credentials"?"Wrong username or password, or the account was deleted for inactivity.":error.message);
+    $("pass").value="";sync("Signed in.");
+  }catch(e){sync("Couldn’t reach the account service. Try again.")}
 }
 async function signOut(){
   clearTimeout(pushT);
