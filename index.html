@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Opening Trainer: Caro-Kann</title>
+<title>Opening Trainer</title>
 <style>
 :root{color-scheme:light;--bg:#fff;--ink:#000;--pink:#f9cbdc;--green:#c8ecd2}
 *{box-sizing:border-box}
@@ -36,9 +36,31 @@ nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}nav button{flex:1}
 #moves{min-height:24px;overflow-wrap:anywhere}
 label{display:block;margin:8px 0 3px}
 [hidden]{display:none!important}
+.sq{overflow:visible;transition:filter .15s}.sq:hover{filter:brightness(.95)}
+.sq svg{transition:transform .15s;z-index:2}.sq:hover svg{transform:translateY(-3%)}
+.sq.sel svg{animation:lift .25s forwards}@keyframes lift{to{transform:translateY(-7%) scale(1.08)}}
+.sq.hint{animation:pulse .9s infinite alternate}@keyframes pulse{to{background:#fbdbe7;box-shadow:inset 0 0 0 4px #e8729d}}
+.sq.to::after{animation:pop .2s backwards}.sq.last{animation:glow .5s}
+@keyframes glow{from{filter:brightness(.85)}}@keyframes pop{from{transform:scale(0);opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+button:not(.sq){position:relative;overflow:hidden;transition:transform .15s,box-shadow .15s,background .2s}
+button:not(.sq):hover{transform:translateY(-2px);box-shadow:0 4px 0 var(--green)}
+button:not(.sq):active{transform:scale(.95);box-shadow:none}
+.ripple{position:absolute;width:12px;height:12px;margin:-6px;border-radius:50%;background:#e8729d66;pointer-events:none;animation:ripple .55s forwards}@keyframes ripple{to{transform:scale(18);opacity:0}}
+input,select,textarea{transition:box-shadow .2s}input:focus,select:focus,textarea:focus{box-shadow:0 0 0 4px var(--pink)}
+section>div:not([hidden]),#promo:not([hidden]){animation:rise .35s}
+#lines button,#cards button,#publicList button{animation:rise .35s backwards;animation-delay:calc(var(--i,0)*35ms)}
+#cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 8px}#cards button{text-align:left}#cards small{display:block;opacity:.65}
+#opening,label[for=opening]{display:none}
+.bit{position:fixed;top:-12px;width:9px;height:9px;pointer-events:none;z-index:20}
+#splash{position:fixed;inset:0;z-index:30;display:grid;place-content:center;background:#fff;font:700 34px Georgia,serif;pointer-events:none;animation:leave .4s 1s forwards}
+#splash span{animation:rise .6s}#splash::after{content:"";height:6px;border-radius:3px;margin-top:10px;background:linear-gradient(90deg,var(--pink) 50%,var(--green) 50%);animation:grow .9s}
+@keyframes grow{from{transform:scaleX(0)}}@keyframes leave{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){*,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition:none!important}}
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><span>Opening Trainer</span></div>
 <header><h1>Opening Trainer</h1></header>
 <main>
 <section>
@@ -56,11 +78,11 @@ label{display:block;margin:8px 0 3px}
   <div id="public" hidden><h2>Public openings</h2><p>Shared by other players. Add one to practise it.</p><div id="publicList" class="row"></div></div>
   <div id="account" hidden><h2>Account</h2>
     <div id="signedOut"><label for="uname">Username</label><input id="uname" autocomplete="username" autocapitalize="none" maxlength="20"><label for="pass">Password (8 or more characters)</label><input id="pass" type="password" autocomplete="current-password" maxlength="72"><div class="row"><button id="signIn" class="go">Sign in</button><button id="signUp">Create account</button></div><p>No email needed, so a forgotten password can’t be recovered. Accounts unused for more than 30 days are permanently deleted, including their public openings.</p></div>
-    <div id="signedIn" hidden><p id="who"></p><p>Your openings, review mistakes and settings sync to this account.</p><button id="signOut">Sign out</button></div>
-    <p id="sync" role="status"></p>
+    <div id="signedIn" hidden><p id="who"></p><p>Your openings, review mistakes and settings sync to this account.</p><label for="newPass">New password</label><input id="newPass" type="password" autocomplete="new-password" maxlength="72"><div class="row"><button id="changePass">Change password</button><button id="signOut">Sign out</button></div></div>
+    <p id="sync" role="status"></p><div id="admin" hidden></div>
   </div>
   <div id="train">
-    <label for="opening">Opening</label><select id="opening"></select>
+    <label for="opening">Opening</label><select id="opening"></select><div id="cards"></div>
     <div class="row"><button id="swap"></button><button id="pub"></button><button id="del">Delete opening</button></div>
     <div class="row"><button id="drillBtn">Random-reply drill</button><button id="reviewBtn">Review mistakes</button></div>
     <h2>Lines</h2><div id="lines"></div>
@@ -90,23 +112,6 @@ label{display:block;margin:8px 0 3px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 //DATA
-const CARO=[
-["Classical","e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7 Bd3 Bxd3 Qxd3 e6 Bf4 Ngf6 O-O-O Be7","Develop the light-squared bishop before e6, trade sensibly, then hit back with c5.",
-"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|Defends e4 with a knight.|Trade the pawn to free your game and get a target.|The knight recaptures in the centre.|Bishop out before e6, attacking the knight.|The knight steps back and hits your bishop.|Stay on the long diagonal towards b1.|Threatens h5 to trap your bishop.|Makes a retreat square on h7.|Develops and eyes e5.|Covers e5 and prepares the other knight.|Gains space and drives the bishop back.|The retreat you prepared.|Offers to trade your active bishop.|Accept. Trading eases your game.|The queen recaptures and clears the way to castle long.|Supports d5 and opens your f8 bishop.|Develops and controls e5.|Develops. If it is traded, your d7 knight can recapture.|King goes queenside and a rook comes to d1.|Get ready to castle. Look for the c5 break."],
-["Advance: Short System","e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 cxd4 Nxd4 Ne7 O-O Nbc6","White has space. Attack the base of the pawn chain at d4 with c5.",
-"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|White gains space and takes f6 from your knight.|Bishop out before e6 closes the door.|Calm development.|A solid chain that opens the f8 bishop.|Prepares to castle.|Attack d4, the base of White’s chain.|Reinforces d4.|Trade to open the c-file and free c5 and c6 for pieces.|Recaptures and attacks your f5 bishop.|Defends the bishop and heads for c6 or g6.|White’s king gets safe.|Develop with pressure on d4."],
-["Advance: 4.h4","e4 c6 d4 d5 e5 Bf5 h4 h5 Bd3 Bxd3 Qxd3 e6 Bg5 Qb6","Stop the kingside pawn storm first, then use your solid light squares.",
-"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|White gains space in the centre.|Bishop out before e6.|Threatens g4 to hunt the bishop.|Stops g4.|Offers a bishop trade.|Trade off the target.|The queen recaptures.|Build your chain now the bishop is gone.|Develops and attacks your queen.|Step out of the attack and hit b2."],
-["Exchange","e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3 Qd7 Nd2 e6 Ngf3 Bxf3 Nxf3 Bd6","A balanced structure: develop actively and use the half-open c-file.",
-"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|White trades pawns to open the position.|Recapture, keeping a pawn in the centre.|Takes the diagonal and stops Bf5.|Develop and pressure d4.|Supports d4.|Develop and watch e4.|The bishop gets out before e3 is played.|Your bishop gets outside the chain too.|Attacks b7 and d5.|Guards both b7 and d5.|Develops and prepares the other knight.|Secures d5 and opens your f8 bishop.|Develops and supports e5 and d4.|Remove the knight that controls e5.|The other knight recaptures.|Offer to trade White’s active bishop, then castle."],
-["Panov Attack","e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Nf3 Be7 cxd5 Nxd5 Bd3 Nc6 O-O O-O Re1 Bf6","Aim to blockade, then pressure, White’s isolated d-pawn.",
-"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|White trades to open lines.|Recapture in the centre.|Hits d5 to open the game further.|Adds a defender to d5.|More pressure on d5.|Holds d5 solidly.|Develops.|Prepare to castle.|White accepts an isolated d4 pawn after your recapture.|The knight blocks the isolated pawn.|Aims at your kingside.|Develop and attack d4.|White castles.|King safety first.|Puts a rook on the open e-file.|Point the bishop at d4."],
-["Fantasy","e4 c6 d4 d5 f3 e6 Nc3 Bb4 Bf4 Ne7","Stay solid, pin, and later challenge a centre that leaves White’s king airy.",
-"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|White builds a two-pawn centre.|Strike at e4 now. White must take, push or defend it.|Props up e4 to keep a big centre.|Solid. f3 has weakened White’s kingside dark squares.|Defends e4 again.|Pin the knight that guards e4.|Develops and watches c7.|Develop without blocking your f-pawn, then castle."],
-["Two Knights","e4 c6 Nc3 d5 Nf3 Bg4 h3 Bxf3 Qxf3 e6 d4 Nf6 Bd3 dxe4 Nxe4 Nxe4 Qxe4 Nd7","Trade your bishop for a knight and keep a sturdy, easy position.",
-"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|Develops and holds back the d-pawn.|Challenge e4 at once.|A second knight comes out.|Pin the knight before it can use e5.|Asks the bishop to decide.|Give up the bishop and keep a solid structure.|The queen recaptures.|Support d5 and open the f8 bishop.|White now claims the centre.|Develop and pressure e4.|Defends e4.|Release the tension in the centre.|The knight recaptures.|Trade to reduce White’s attacking pieces.|The queen recaptures in the centre.|Develop. Nf6 can follow and chase the queen."],
-["King's Indian Attack","e4 c6 d3 d5 Nd2 e5 Ngf3 Bd6 g3 Nf6 Bg2 O-O O-O Re8","White plays quietly, so take the big centre and keep it supported.",
-"White takes central space and frees the queen and bishop.|Prepares d5. Your c8 bishop will not be shut in.|A quiet setup that guards e4.|Claim the centre.|Supports e4.|Take more space while White waits.|Develops and attacks e5.|Defend e5 with development.|Prepares to fianchetto the bishop.|Develop and pressure e4.|The bishop supports e4 from g2.|Castle to safety.|White castles.|Back up e5 and line up on the e-file."]];
 //PARSER
 function parsePGN(text){
   const re=/\{[^}]*\}|;[^\n]*|\[\s*(\w+)\s+"((?:\\.|[^"\\])*)"\s*\]|[()]|1-0|0-1|1\/2-1\/2|\*|\$\d+|\d+\.+|[^\s(){};\[\]]+/g;
@@ -201,7 +206,7 @@ async function pull(){
   settings=merge?{...settings,...b.data?.settings}:b.data?.settings||{};
   mine.forEach(o=>addLines(o.name,o.side,o.lines));
   LS.set("owner",user.id);LS.set("openings",custom);LS.set("misses",cards);LS.set("settings",settings);
-  ready=true;applySettings();show(tab);await push();
+  ready=true;const at=op,al=li;applySettings();if(tab==="build"){op=at;li=al;menu()}else show(tab);await push();
 }
 function applySettings(){
   $("depth").value=settings.depth||15;$("user").value=settings.chessUser||"";
@@ -263,14 +268,113 @@ async function publish(){
 function startCloud(){
   $("signIn").onclick=()=>auth(false);$("signUp").onclick=()=>auth(true);$("signOut").onclick=signOut;$("pub").onclick=publish;
   $("depth").onchange=e=>setting("depth",+e.target.value);$("user").onchange=e=>setting("chessUser",e.target.value.trim());
-  applySettings();show("learn");account();
+  applySettings();show("learn");account();loadDefaults();$("changePass").onclick=changePassword;
   if(!sb)return;
   sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>{
     const next=session?.user||null,changed=next?.id!==user?.id;
     user=next;if(!user)ready=false;account();
+    if(changed)checkAdmin();
     if(user&&changed)pull();
   },0));
-  addEventListener("online",push);
+  addEventListener("online",()=>{if(user&&!ready)pull();else push()});
+}
+//MOTION
+const calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
+let shown=[],shownFen="";
+function motion(){
+  const now=game.history({verbose:true}),fen=game.fen(),was=shown,old=shownFen;shown=now;shownFen=fen;
+  if(calm||fen===old)return;
+  const cell=s=>$("board").querySelector('[aria-label^="'+s+'"]');
+  const slide=(a,b)=>{const A=cell(a),B=cell(b),p=B.querySelector("svg");if(!p)return;B.style.zIndex=3;
+    const x=A.offsetLeft-B.offsetLeft,y=A.offsetTop-builtins.length.offsetTop;
+    p.animate([{transform:"translate("+x+"px,"+y+"px)"},{transform:"none"}],{duration:260,easing:"cubic-bezier(.3,.8,.3,1)"})};
+  const rook=m=>/[kq]/.test(m.flags)?(m.flags.includes("k")?["h","f"]:["a","d"]).map(f=>f+m.from[1]):null;
+  const same=(a,b)=>a.every((m,i)=>b[i]&&m.san===b[i].san);
+  if(now.length===was.length+1&&same(was,now)){
+    const m=now[now.length-1],r=rook(m);slide(m.from,m.to);if(r)slide(r[0],r[1]);
+    if(m.captured){const g=document.createElement("div");g.style.cssText="position:absolute;inset:0;pointer-events:none";
+      g.innerHTML='<svg class="'+(m.color==="w"?"b":"w")+'" viewBox="0 0 100 100">'+PIECES[m.captured]+BASE+'</svg>';
+      cell(m.flags.includes("e")?m.to[0]+m.from[1]:m.to).append(g);
+      g.animate([{opacity:1},{opacity:0,transform:"scale(1.6) rotate(12deg)"}],{duration:320,fill:"forwards"}).onfinish=()=>g.remove()}
+  }else if(now.length===was.length-1&&same(now,was)){
+    const m=was[was.length-1],r=rook(m);slide(m.to,m.from);if(r)slide(r[1],r[0]);
+  }else $("board").querySelectorAll("svg").forEach((p,i)=>p.animate([{opacity:0,transform:"scale(.4)"},{opacity:1,transform:"none"}],{duration:300,delay:i*12,fill:"backwards"}));
+}
+function party(){
+  if(calm)return;
+  for(let i=0;i<60;i++){const b=document.createElement("i");b.className="bit";b.style.left=Math.random()*100+"vw";b.style.background=["#f4a9c4","#9fd9ae","#000"][i%3];document.body.append(b);
+    b.animate([{transform:"none"},{transform:"translate("+(Math.random()*120-60)+"px,105vh) rotate("+Math.random()*900+"deg)"}],{duration:1400+Math.random()*1200,easing:"ease-in"}).onfinish=()=>b.remove()}
+}
+function reveal(bad,t){
+  if(calm)return;
+  $("status").animate(bad?[0,-9,8,-5,3,0].map(x=>({transform:"translateX("+x+"px)"})):[{opacity:.2,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:bad?360:240});
+  if(/Line complete: |That was: /.test(t))party();
+}
+function cardList(){
+  $("cards").textContent="";
+  all().forEach((o,i)=>{const b=document.createElement("button"),s=document.createElement("small");
+    b.textContent=o.name;s.textContent=(o.side==="b"?"Black":"White")+" · "+o.lines.length+(o.lines.length===1?" line":" lines");b.append(s);
+    b.style.setProperty("--i",i);if(i===op)b.className="on";
+    b.onclick=()=>{$("opening").value=i;$("opening").dispatchEvent(new Event("change"))};$("cards").append(b)});
+}
+document.addEventListener("pointerdown",e=>{
+  const b=e.target.closest("button:not(.sq)");if(!b||calm)return;
+  const r=b.getBoundingClientRect(),d=document.createElement("span");d.className="ripple";d.style.left=e.clientX-r.left+"px";d.style.top=e.clientY-r.top+"px";b.append(d);setTimeout(()=>d.remove(),600);
+});
+//ADMIN
+let isAdmin=false;
+async function loadDefaults(){
+  const use=rows=>{
+    const k=all()[op]&&key(all()[op].name,all()[op].side);
+    builtins=rows.map(r=>({id:r.id,name:r.name,side:r.side,lines:clean(r.lines)}));
+    const i=all().findIndex(o=>key(o.name,o.side)===(k||settings.last));op=i<0?0:i;li=0;
+    if(tab==="build")menu();else show(tab);
+  };
+  use(LS.get("defaults",[]));
+  if(!sb)return;
+  const {data}=await sb.from("default_openings").select("id,name,side,lines").order("name");
+  if(data){LS.set("defaults",data);use(data)}
+}
+async function rpc(fn,args){
+  const {error}=await sb.rpc(fn,args);
+  sync(error?error.message:"Done.");
+  if(!error){await loadDefaults();await adminPanel()}
+}
+function row(box,text,actions){
+  const d=document.createElement("div"),t=document.createElement("span");d.className="row";t.textContent=text;t.style.flexBasis="100%";d.append(t);
+  actions.forEach(([label,run,sure])=>{const b=document.createElement("button");b.textContent=label;
+    b.onclick=()=>{if(sure&&b.textContent===label){b.textContent="Click again: "+label;return}run()};d.append(b)});
+  box.append(d);
+}
+async function adminPanel(){
+  const box=$("admin");box.textContent="";box.hidden=!isAdmin;
+  if(!isAdmin)return;
+  const [d,p,a]=await Promise.all([sb.from("default_openings").select("id,name,side").order("name"),sb.from("openings").select("id,name,side").eq("is_public",true).limit(100),sb.rpc("admin_accounts")]);
+  box.textContent="";
+  const head=t=>{const h=document.createElement("h2");h.textContent=t;box.append(h)},colour=s=>s==="w"?" (White)":" (Black)";
+  if(d.error||p.error||a.error){head("Couldn’t load the admin tools. Reload to try again.");return}
+  head("Admin: "+a.data.length+" accounts, "+p.data.length+" public, "+d.data.length+" default");
+  head("Default openings");
+  d.data.forEach(o=>row(box,o.name+colour(o.side),[["Remove default",()=>rpc("admin_remove_default",{target:o.id}),true]]));
+  head("Public openings");
+  p.data.forEach(o=>row(box,o.name+colour(o.side),[["Make default",()=>rpc("admin_make_default",{opening:o.id})],["Unpublish",()=>rpc("admin_unpublish",{opening:o.id}),true],["Delete",()=>rpc("admin_delete_opening",{opening:o.id}),true]]));
+  head("Accounts");
+  a.data.forEach(u=>row(box,u.username+(u.admin?" (admin)":"")+" · "+u.openings+" openings · active "+new Date(u.last_active).toLocaleDateString(),u.admin?[]:[
+    ["Reset password",async()=>{const pw=[...crypto.getRandomValues(new Uint8Array(12))].map(n=>"abcdefghjkmnpqrstuvwxyz23456789"[n%31]).join("");
+      const {error}=await sb.rpc("admin_set_password",{target:u.id,new_password:pw});
+      sync(error?error.message:"Temporary password for "+u.username+": "+pw);$("sync").scrollIntoView()},true],
+    ["Delete account",()=>rpc("admin_delete_account",{target:u.id}),true]]));
+}
+async function checkAdmin(){
+  isAdmin=false;
+  if(user){const {data}=await sb.rpc("is_admin");isAdmin=data===true}
+  adminPanel();
+}
+async function changePassword(){
+  const password=$("newPass").value;
+  if(password.length<8)return sync("Passwords need at least 8 characters.");
+  const {error}=await sb.auth.updateUser({password});
+  $("newPass").value="";sync(error?error.message:"Password changed.");
 }
 //APP
 const BASE='<rect x="23" y="78" width="54" height="11" rx="4"/>';
@@ -282,10 +386,10 @@ b:'<path d="M50 24C70 38 69 54 59 62L67 78H33L41 62C31 54 30 38 50 24Z"/><circle
 q:'<path d="M31 78L22 32L38 50L50 21L62 50L78 32L69 78Z"/><circle cx="22" cy="28" r="6"/><circle cx="50" cy="17" r="6"/><circle cx="78" cy="28" r="6"/>',
 k:'<path d="M46 9H54V17H62V25H54V41H46V25H38V17H46Z"/><path d="M33 78L24 47Q35 31 50 44Q65 31 76 47L67 78Z"/>'};
 const $=id=>document.getElementById(id);
-const builtin={name:"Caro-Kann Defence",side:"b",lines:CARO.map(([name,s,plan,n])=>({name,moves:s.split(" "),plan,notes:n.split("|")}))};
+let builtins=[];
 let custom=[];
 try{const s=JSON.parse(localStorage.getItem("openings")||"[]");if(Array.isArray(s))custom=s}catch(e){}
-const all=()=>[builtin,...custom];
+const all=()=>[...builtins,...custom];
 let op=0,li=0,game=new Chess(),tab="train",sel=null,hint=null,timer=0,told="",hinted=-1,myNotes=[];
 
 let mode="line",cards={},cardKey=null;
@@ -293,10 +397,12 @@ try{cards=JSON.parse(localStorage.getItem("misses")||"{}")||{}}catch(e){}
 const DAYS=[0,1,3,7,16];
 function keep(){try{localStorage.setItem("misses",JSON.stringify(cards))}catch(e){}queue();count()}
 function locate(c){
-  const o=all().findIndex(x=>x.name===c.o&&x.side===c.s);
-  if(o<0)return null;
-  const l=all()[o].lines.findIndex(x=>(x.fen||null)===c.f&&c.m.every((m,i)=>x.moves[i]===m)&&x.moves[c.m.length]===c.a);
-  return l<0?null:[o,l];
+  for(const [o,x] of all().entries()){
+    if(x.name!==c.o||x.side!==c.s)continue;
+    const l=x.lines.findIndex(y=>(y.fen||null)===c.f&&c.m.every((m,i)=>y.moves[i]===m)&&y.moves[c.m.length]===c.a);
+    if(l>=0)return [o,l];
+  }
+  return null;
 }
 const due=()=>Object.keys(cards).filter(k=>locate(cards[k])&&cards[k].due<=Date.now()).sort((a,b)=>cards[a].due-cards[b].due);
 function count(){$("reviewBtn").textContent="Review mistakes ("+due().length+")"}
@@ -318,14 +424,15 @@ function loadCard(){
   say("Review: "+c.o+". Find your move.");
 }
 function drill(){
-  mode="drill";const n=all()[op].lines.length;
+  if(!line())return;mode="drill";const n=all()[op].lines.length;
   if(n>1)li=(li+1+Math.floor(Math.random()*(n-1)))%n;
   list();reset();
 }
 function store(){queue();try{localStorage.setItem("openings",JSON.stringify(custom));return true}catch(e){return false}}
-function say(t,bad){$("status").textContent=t;$("status").className=bad?"bad":""}
-const line=()=>all()[op].lines[li];
-const side=()=>tab==="build"?$("bSide").value||"w":all()[op].side;
+function say(t,bad){$("status").textContent=t;$("status").className=bad?"bad":"";reveal(bad,t)}
+const line=()=>all()[op]?.lines[li];
+const NONE="No openings yet. Create or import one, or add one from Public.";
+const side=()=>tab==="build"?$("bSide").value||"w":all()[op]?.side||"w";
 const note=k=>(line().notes||[])[k]||"";
 function tell(k){
   const q=game.fen().split(" "),w=q[1]==="b";
@@ -333,7 +440,7 @@ function tell(k){
 }
 function lesson(){
   draw();const l=line(),k=game.history().length;
-  if(!l)return say("This opening has no lines yet.");
+  if(!l)return say(NONE);
   const plan=l.plan?"\nPlan: "+l.plan:"";
   say(k?tell(k-1)+(k===l.moves.length?"\nEnd of line."+plan:""):l.name+plan+"\nChoose Next move to see each idea.");
 }
@@ -353,6 +460,7 @@ function draw(){
     b.onclick=()=>tap(s);
     $("board").append(b);
   }
+  motion();
   const start=(tab!=="build"&&tab!=="import"&&line()&&line().fen)||null,parts=(start||new Chess().fen()).split(" ");
   let n=+parts[5],w=parts[1]==="w";
   $("moves").textContent=game.history().map((m,i)=>{const t=(w?n+". ":i?"":n+"… ")+m;if(!w)n++;w=!w;return t}).join(" ");
@@ -413,18 +521,20 @@ function reset(){
   if(tab==="train"&&mode==="review")loadCard();
   else if(tab==="train"&&line()){game=fresh(line().fen);say((mode==="drill"?"Random drill":line().name)+". You play "+(side()==="b"?"Black":"White")+".");advance()}
   else if(tab==="learn"){game=fresh(line()&&line().fen);lesson()}
+  else if(tab==="train"){game=new Chess();draw();say(NONE)}
   else{game=new Chess();draw();say({build:"Play the first move on the board.",import:"Paste a link or PGN, then choose Import opening.",public:"Browse openings shared by other players.",account:"Sign in to keep your progress on any device."}[tab])}
 }
 
 function list(){
   $("lines").textContent="";
-  all()[op].lines.forEach((l,i)=>{const b=document.createElement("button");b.textContent=l.name;if(i===li&&mode!=="drill")b.className="on";b.onclick=()=>{mode="line";li=i;list();reset()};$("lines").append(b)});
+  (all()[op]?.lines||[]).forEach((l,i)=>{const b=document.createElement("button");b.textContent=l.name;if(i===li&&mode!=="drill")b.className="on";b.onclick=()=>{mode="line";li=i;list();reset()};b.style.setProperty("--i",i);$("lines").append(b)});
+  cardList();
   $("next").textContent={line:"Next line",drill:"New game",review:"Next card"}[mode];count();
 }
 function menu(){
   $("opening").textContent="";
   all().forEach((o,i)=>$("opening").add(new Option(o.name+" ("+(o.side==="b"?"Black":"White")+")",i)));
-  $("opening").value=op;$("del").hidden=$("swap").hidden=$("pub").hidden=op===0;$("pub").textContent=published.has(key(all()[op].name,all()[op].side))?"Unpublish":"Publish";$("swap").textContent="Switch to playing "+(all()[op].side==="b"?"White":"Black");$("del").textContent="Delete opening";list();
+  $("opening").value=op;const o=all()[op];$("del").hidden=$("swap").hidden=$("pub").hidden=!o||op<builtins.length;if(o){$("pub").textContent=published.has(key(o.name,o.side))?"Unpublish":"Publish";$("swap").textContent="Switch to playing "+(o.side==="b"?"White":"Black")}$("del").textContent="Delete opening";list();
 }
 function show(t){
   tab=t;mode="line";["build","import","public","account"].forEach(x=>$(x).hidden=x!==t);$("train").hidden=t!=="train"&&t!=="learn";
@@ -440,7 +550,7 @@ function addLines(name,sd,lines){
   const have=new Set(custom[i].lines.map(l=>(l.fen||"")+l.moves.join()));
   let n=0;
   lines.forEach(l=>{const k=(l.fen||"")+l.moves.join();if(have.has(k)){const old=custom[i].lines.find(x=>(x.fen||"")+x.moves.join()===k);if((l.notes||[]).some(Boolean)){old.notes=l.notes;n++}}else{have.add(k);custom[i].lines.push(l);n++}});
-  op=i+1;li=0;
+  op=i+builtins.length;li=0;
   return {n,saved:store()};
 }
 
@@ -535,17 +645,17 @@ $("back").onclick=()=>{game.undo();lesson()};
 $("try").onclick=()=>show("train");
 $("drillBtn").onclick=drill;
 $("reviewBtn").onclick=review;
-$("next").onclick=()=>{if(mode==="drill")return drill();if(mode==="review")return review();li=(li+1)%all()[op].lines.length;list();reset()};
-const expected=()=>game.turn()===side()?line().moves[game.history().length]:null;
+$("next").onclick=()=>{if(mode==="drill")return drill();if(mode==="review")return review();if(!line())return;li=(li+1)%all()[op].lines.length;list();reset()};
+const expected=()=>line()&&game.turn()===side()?line().moves[game.history().length]:null;
 $("hint").onclick=()=>{const e=expected();if(!e)return;const k=game.history().length;miss();if(note(k)&&hinted!==k){hinted=k;return say("Idea: "+note(k)+"\nPress Hint again to see the piece.")}const g=new Chess(game.fen());hint=g.move(e).from;sel=null;draw();say("Move the highlighted piece.")};
 $("show").onclick=()=>{const e=expected();if(e){$("promo").hidden=true;miss();attempt(e)}};
 $("opening").onchange=e=>{mode="line";op=+e.target.value;li=0;setting("last",key(all()[op].name,all()[op].side));menu();reset()};
-$("swap").onclick=()=>{const o=custom[op-1],to=o.side==="b"?"w":"b";
+$("swap").onclick=()=>{const o=custom[op-builtins.length],to=o.side==="b"?"w":"b";
   if(custom.some(x=>x!==o&&x.name===o.name&&x.side===to))return say("You already have this opening for that side.",true);
   LS.set("gone",[...LS.get("gone",[]),key(o.name,o.side)]);o.side=to;store();mode="line";menu();reset()};
 $("del").onclick=()=>{
   if($("del").textContent==="Delete opening"){$("del").textContent="Click again to delete";return}
-  const [x]=custom.splice(op-1,1);LS.set("gone",[...LS.get("gone",[]),key(x.name,x.side)]);store();op=li=0;mode="line";menu();reset();
+  const [x]=custom.splice(op-builtins.length,1);LS.set("gone",[...LS.get("gone",[]),key(x.name,x.side)]);store();op=li=0;mode="line";menu();reset();
 };
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{show(b.dataset.t);if(tab==="public")browse()});
 if(typeof Chess==="function")startCloud();
