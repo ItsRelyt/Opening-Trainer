@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src data:; connect-src https://bwzfblfenkyetqscwaqj.supabase.co wss://bwzfblfenkyetqscwaqj.supabase.co https://lichess.org https://api.chess.com; base-uri 'none'; form-action 'none'">
 <title>Opening Trainer</title>
 <style>
 :root{color-scheme:light;--bg:#fff;--ink:#000;--pink:#f9cbdc;--green:#c8ecd2}
@@ -36,20 +37,20 @@ nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}nav button{flex:1}
 #moves{min-height:24px;overflow-wrap:anywhere}
 label{display:block;margin:8px 0 3px}
 [hidden]{display:none!important}
-.sq{overflow:visible;transition:filter .15s}.sq:hover{filter:brightness(.95)}
-.sq svg{transition:transform .15s;z-index:2}.sq:hover svg{transform:translateY(-3%)}
+.sq{overflow:visible;transition:filter .15s}@media(hover:hover){.sq:hover{filter:brightness(.95)}.sq:hover svg{transform:translateY(-3%)}button:not(.sq):hover{transform:translateY(-2px);box-shadow:0 4px 0 var(--green)}}
+.sq svg{transition:transform .15s;z-index:2}
 .sq.sel svg{animation:lift .25s forwards}@keyframes lift{to{transform:translateY(-7%) scale(1.08)}}
 .sq.hint{animation:pulse .9s infinite alternate}@keyframes pulse{to{background:#fbdbe7;box-shadow:inset 0 0 0 4px #e8729d}}
-.sq.to::after{animation:pop .2s backwards}.sq.last{animation:glow .5s}
-@keyframes glow{from{filter:brightness(.85)}}@keyframes pop{from{transform:scale(0);opacity:0}}
+.sq.to::after{animation:pop .2s backwards}@keyframes pop{from{transform:scale(0);opacity:0}}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
 button:not(.sq){position:relative;overflow:hidden;transition:transform .15s,box-shadow .15s,background .2s}
-button:not(.sq):hover{transform:translateY(-2px);box-shadow:0 4px 0 var(--green)}
 button:not(.sq):active{transform:scale(.95);box-shadow:none}
 .ripple{position:absolute;width:12px;height:12px;margin:-6px;border-radius:50%;background:#e8729d66;pointer-events:none;animation:ripple .55s forwards}@keyframes ripple{to{transform:scale(18);opacity:0}}
 input,select,textarea{transition:box-shadow .2s}input:focus,select:focus,textarea:focus{box-shadow:0 0 0 4px var(--pink)}
 section>div:not([hidden]),#promo:not([hidden]){animation:rise .35s}
-#lines button,#cards button,#publicList button{animation:rise .35s backwards;animation-delay:calc(var(--i,0)*35ms)}
+#lines.in button,#cards.in button,#publicList button{animation:rise .35s backwards;animation-delay:calc(var(--i,0)*35ms)}
+input,select,textarea{font-size:16px}textarea{resize:vertical}nav>button,.row>button{flex:1 1 auto;min-width:max-content;white-space:nowrap}
+#publicList{display:grid}#publicList>button{min-width:0;white-space:normal}#publicList button{text-align:left}
 #cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 8px}#cards button{text-align:left}#cards small{display:block;opacity:.65}
 #opening,label[for=opening]{display:none}
 .bit{position:fixed;top:-12px;width:9px;height:9px;pointer-events:none;z-index:20}
@@ -160,10 +161,13 @@ let user=null,ready=false,pushT=0,chain=Promise.resolve(true),synced=new Map(),p
 const key=(n,s)=>JSON.stringify([n,s]);
 const sync=t=>$("sync").textContent=t;
 function clean(lines){
-  return (Array.isArray(lines)?lines:[]).filter(l=>{
-    if(!l||typeof l.name!=="string"||!Array.isArray(l.moves)||!l.moves.length)return false;
-    const g=fresh(l.fen);return l.moves.every(m=>typeof m==="string"&&g.move(m));
-  });
+  return (Array.isArray(lines)?lines:[]).slice(0,200).map(l=>{
+    if(!l||typeof l.name!=="string"||!Array.isArray(l.moves)||!l.moves.length||l.moves.length>300)return null;
+    const fen=typeof l.fen==="string"&&l.fen.length<100?l.fen:null,g=fresh(fen);
+    if(!l.moves.every(m=>typeof m==="string"&&m.length<12&&g.move(m)))return null;
+    const nt=Array.isArray(l.notes)?l.notes:[];
+    return {name:l.name.slice(0,120),fen,plan:typeof l.plan==="string"?l.plan.slice(0,300):undefined,moves:l.moves,notes:l.moves.map((_,i)=>typeof nt[i]==="string"?nt[i].slice(0,600):"")};
+  }).filter(Boolean);
 }
 function queue(){LS.set("dirty",true);clearTimeout(pushT);if(ready)pushT=setTimeout(push,800)}
 function push(){return chain=chain.then(doPush)}
@@ -206,7 +210,7 @@ async function pull(){
   settings=merge?{...settings,...b.data?.settings}:b.data?.settings||{};
   mine.forEach(o=>addLines(o.name,o.side,o.lines));
   LS.set("owner",user.id);LS.set("openings",custom);LS.set("misses",cards);LS.set("settings",settings);
-  ready=true;const at=op,al=li;applySettings();if(tab==="build"){op=at;li=al;menu()}else show(tab);await push();
+  ready=true;const at=op,al=li,busy=tab==="build"||game.history().length>0;applySettings();if(busy){op=at;li=al;menu()}else show(tab);await push();
 }
 function applySettings(){
   $("depth").value=settings.depth||15;$("user").value=settings.chessUser||"";
@@ -222,6 +226,7 @@ async function auth(create){
   const username=$("uname").value.trim().toLowerCase(),password=$("pass").value;
   if(!/^[a-z0-9_]{3,20}$/.test(username))return sync("Usernames are 3 to 20 letters, numbers or underscores.");
   if(password.length<8)return sync("Passwords need at least 8 characters.");
+  if(new TextEncoder().encode(password).length>72)return sync("Passwords can be at most 72 bytes.");
   sync("Working…");
   try{
     if(create){
@@ -266,6 +271,8 @@ async function publish(){
   btn.disabled=false;
 }
 function startCloud(){
+  custom=custom.filter(o=>o&&typeof o.name==="string"&&(o.side==="w"||o.side==="b")).map(o=>({name:o.name.slice(0,120),side:o.side,lines:clean(o.lines)}));
+  $("pass").onkeydown=e=>{if(e.key==="Enter")auth(false)};$("newPass").onkeydown=e=>{if(e.key==="Enter")changePassword()};
   $("signIn").onclick=()=>auth(false);$("signUp").onclick=()=>auth(true);$("signOut").onclick=signOut;$("pub").onclick=publish;
   $("depth").onchange=e=>setting("depth",+e.target.value);$("user").onchange=e=>setting("chessUser",e.target.value.trim());
   applySettings();show("learn");account();loadDefaults();$("changePass").onclick=changePassword;
@@ -310,12 +317,13 @@ function reveal(bad,t){
   $("status").animate(bad?[0,-9,8,-5,3,0].map(x=>({transform:"translateX("+x+"px)"})):[{opacity:.2,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:bad?360:240});
   if(/Line complete: |That was: /.test(t))party();
 }
-function cardList(){
-  $("cards").textContent="";
+function cardList(anim){
+  $("cards").className=anim?"in":"";$("cards").textContent="";
+  if(!all().length){$("cards").textContent=NONE;return}
   all().forEach((o,i)=>{const b=document.createElement("button"),s=document.createElement("small");
     b.textContent=o.name;s.textContent=(o.side==="b"?"Black":"White")+" · "+o.lines.length+(o.lines.length===1?" line":" lines");b.append(s);
     b.style.setProperty("--i",i);if(i===op)b.className="on";
-    b.onclick=()=>{$("opening").value=i;$("opening").dispatchEvent(new Event("change"))};$("cards").append(b)});
+    b.onclick=()=>{$("opening").value=i;$("opening").dispatchEvent(new Event("change"));if(innerWidth<800)$("board").scrollIntoView({block:"nearest",behavior:calm?"auto":"smooth"})};$("cards").append(b)});
 }
 document.addEventListener("pointerdown",e=>{
   const b=e.target.closest("button:not(.sq)");if(!b||calm)return;
@@ -328,7 +336,7 @@ async function loadDefaults(){
     const k=all()[op]&&key(all()[op].name,all()[op].side);
     builtins=rows.map(r=>({id:r.id,name:r.name,side:r.side,lines:clean(r.lines)}));
     const i=all().findIndex(o=>key(o.name,o.side)===(k||settings.last));op=i<0?0:i;li=0;
-    if(tab==="build")menu();else show(tab);
+    if(tab==="build"||game.history().length)menu();else show(tab);
   };
   use(LS.get("defaults",[]));
   if(!sb)return;
@@ -373,6 +381,7 @@ async function checkAdmin(){
 async function changePassword(){
   const password=$("newPass").value;
   if(password.length<8)return sync("Passwords need at least 8 characters.");
+  if(new TextEncoder().encode(password).length>72)return sync("Passwords can be at most 72 bytes.");
   const {error}=await sb.auth.updateUser({password});
   $("newPass").value="";sync(error?error.message:"Password changed.");
 }
@@ -525,16 +534,16 @@ function reset(){
   else{game=new Chess();draw();say({build:"Play the first move on the board.",import:"Paste a link or PGN, then choose Import opening.",public:"Browse openings shared by other players.",account:"Sign in to keep your progress on any device."}[tab])}
 }
 
-function list(){
-  $("lines").textContent="";
+function list(anim){
+  $("lines").className=anim?"in":"";$("lines").textContent="";
   (all()[op]?.lines||[]).forEach((l,i)=>{const b=document.createElement("button");b.textContent=l.name;if(i===li&&mode!=="drill")b.className="on";b.onclick=()=>{mode="line";li=i;list();reset()};b.style.setProperty("--i",i);$("lines").append(b)});
-  cardList();
+  cardList(anim);
   $("next").textContent={line:"Next line",drill:"New game",review:"Next card"}[mode];count();
 }
 function menu(){
   $("opening").textContent="";
   all().forEach((o,i)=>$("opening").add(new Option(o.name+" ("+(o.side==="b"?"Black":"White")+")",i)));
-  $("opening").value=op;const o=all()[op];$("del").hidden=$("swap").hidden=$("pub").hidden=!o||op<builtins.length;if(o){$("pub").textContent=published.has(key(o.name,o.side))?"Unpublish":"Publish";$("swap").textContent="Switch to playing "+(o.side==="b"?"White":"Black")}$("del").textContent="Delete opening";list();
+  $("opening").value=op;const o=all()[op];$("del").hidden=$("swap").hidden=$("pub").hidden=!o||op<builtins.length;if(o){$("pub").textContent=published.has(key(o.name,o.side))?"Unpublish":"Publish";$("swap").textContent="Switch to playing "+(o.side==="b"?"White":"Black")}$("del").textContent="Delete opening";list(true);
 }
 function show(t){
   tab=t;mode="line";["build","import","public","account"].forEach(x=>$(x).hidden=x!==t);$("train").hidden=t!=="train"&&t!=="learn";
